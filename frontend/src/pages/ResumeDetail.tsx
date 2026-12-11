@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, Code2, Download, Eye, FileText, History, Play, Save, Sparkles, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Code2, Download, Eye, FileText, History, Play, Save, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, cx, ErrorBox, Input, PageLoader, Tabs, Textarea, useToast } from "../components/ui";
@@ -68,6 +68,7 @@ export default function ResumeDetail() {
               <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />Layout, fonts and macros come from your template verbatim.</li>
               <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />Only items from your verified career bank were selected.</li>
               <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />Reworded bullets keep every number, name and technology of the original.</li>
+              {r.status === "ok" && r.error && <li className="flex gap-2 text-amber-200/90"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />{r.error}</li>}
             </ul>
           </Card>
         </div>

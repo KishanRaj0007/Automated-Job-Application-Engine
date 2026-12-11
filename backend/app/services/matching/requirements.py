@@ -19,6 +19,13 @@ REQUIRED_HDR = re.compile(r"(requirements?|qualifications?|must have|what you(?:
 RESP_HDR = re.compile(r"(responsibilities|what you(?:'ll)? do|role|about the role|the job|your impact|day to day|about us|about the company|benefits|perks|why join)", re.I)
 
 STRICT_CS_RX = re.compile(r"(only|strictly|must be|exclusively)\s+(?:from\s+)?(?:b\.?\s?tech|b\.?e\.?)?\s*\(?\s*(cse|cs|computer science|it|information technology)", re.I)
+# "CSE only", "Computer Science Engineering (CSE) students only", "CSE/IT branches only"
+_CS = r"(?:\bcse\b|\bcs\b|computer science(?:\s+(?:and|&)\s+engineering|\s+engineering)?|information technology|(?-i:\bIT\b))"
+STRICT_POST_RX = re.compile(_CS + r"(?:\s*(?:/|,|&|and|or)\s*" + _CS + r")*\s*(?:\([^)]{0,20}\))?\s*(?:students?|graduates?|candidates?|branch(?:es)?|streams?)?\s*\b(?:only|exclusively)\b(?!\s+(?:if|when|matters|takes|a|the)\b)", re.I)
+# "only for CSE", "open only to B.Tech CSE"
+STRICT_FOR_RX = re.compile(r"\b(?:only|exclusively)\s+(?:open\s+)?(?:for|to)\s+(?:b\.?\s?tech\s+|b\.?e\.?\s+)?\(?\s*" + _CS, re.I)
+# "Other branches are not eligible", "non-CS streams need not apply"
+OTHERS_EXCLUDED_RX = re.compile(r"\b(?:other|non[- ]?(?:cs|cse|it|computer science))\s+(?:engineering\s+)?(?:branches|streams|disciplines|departments)\s+(?:are\s+|will\s+)?(?:not\s+(?:be\s+)?(?:eligible|considered|allowed|accepted)|need\s+not\s+apply|ineligible)", re.I)
 BRANCH_LIST_RX = re.compile(r"(?:b\.?\s?tech|b\.?\s?e\.?|bachelor'?s?|degree|graduates?)[^.\n]{0,40}?\b(?:in|from|-)\s+((?:cse|cs|it|ece|eee|ee|mech|civil|computer science|information technology|electronics|electrical|mechanical|mca|bca)[^.\n]{0,80})", re.I)
 RELATED_RX = re.compile(r"(or (?:a )?related|or equivalent|any (?:branch|stream|discipline)|all branches|relevant (?:field|discipline|stream)|related (?:field|discipline|stream|technical)|similar (?:field|stream)|or other engineering|any engineering)", re.I)
 ANY_GRAD_RX = re.compile(r"(any graduate|any degree|graduate in any|any stream|all streams|bachelor'?s degree in any)", re.I)
@@ -88,7 +95,8 @@ def extract_requirements(title: str, description: str, job_type: str = "", exper
         degrees.append("Master's")
 
     branches: list[str] = []
-    strict = bool(STRICT_CS_RX.search(text))
+    strict_m = STRICT_CS_RX.search(text) or STRICT_POST_RX.search(text) or STRICT_FOR_RX.search(text)
+    strict = bool(strict_m) or bool(OTHERS_EXCLUDED_RX.search(text))
     m = BRANCH_LIST_RX.search(text)
     if m:
         blob = m.group(1).lower()
@@ -97,8 +105,15 @@ def extract_requirements(title: str, description: str, job_type: str = "", exper
                 branches.append(name)
         if RELATED_RX.search(m.group(0) + text[m.end():m.end() + 60]):
             strict = False
+    if strict and not branches and strict_m:
+        # read on to the end of the clause: "only CSE and IT students", "open only to CSE/IT/ECE"
+        blob = re.split(r"[;\n]|(?<!\bB)(?<!\bE)\.(?=\s|$)", text[strict_m.start():strict_m.end() + 60])[0]
+        for name, pat in (("CSE", r"\bcse\b|\bcs\b|computer science|computer engineering"), ("IT", r"(?-i:\bIT\b)|information technology"),
+                          ("ECE", r"\bece\b|electronics"), ("EEE", r"\beee\b|electrical")):
+            if re.search(pat, blob, re.I):
+                branches.append(name)
     related = bool(RELATED_RX.search(text)) or bool(ANY_GRAD_RX.search(text))
-    branch_strict = strict and not related
+    branch_strict = strict and bool(branches) and not related
 
     years: set[int] = set()
     for rx in (GRAD_YEAR_RX, GRAD_YEAR_RX2):

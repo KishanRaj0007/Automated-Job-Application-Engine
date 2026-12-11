@@ -1,0 +1,36 @@
+# Single-server setup (e.g. an Oracle Cloud Always Free VM):
+#   cp .env.example .env   # set PUBLIC_URL, SECRET_KEY, ADMIN_EMAIL
+#   docker compose up -d --build
+# Data (SQLite database, uploads, generated PDFs, secret key) lives in the venator-data volume.
+services:
+  venator:
+    build: .
+    image: venator:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      RUN_WORKER: "true"
+    ports:
+      - "8000:8000"
+    volumes:
+      - venator-data:/data
+    shm_size: "512mb"   # Chromium needs more than Docker's 64 MB default
+
+  # Optional HTTPS with automatic Let's Encrypt certificates. Point your (free) domain at the VM,
+  # set DOMAIN in .env, then:  docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to venator:8000
+    volumes:
+      - caddy-data:/data
+    depends_on: [venator]
+
+volumes:
+  venator-data:
+  caddy-data:

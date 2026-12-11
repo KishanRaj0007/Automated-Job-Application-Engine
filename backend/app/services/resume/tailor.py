@@ -611,6 +611,9 @@ def generate_resume(
         rv.pdf_file_id = sf.id
         rv.pages = res.pages
         rv.status = "ok"
+        if res.pages > target:
+            rv.error = (f"Needs {res.pages} pages even with the fewest items allowed (template target: {target}). Fonts and spacing are never "
+                        "shrunk – hide a few items or bullets in your career profile, or raise the template's page target.")
     else:
         rv.status = "failed"
         rv.error = (res.error + "\n" + res.log_excerpt).strip()[:4000]

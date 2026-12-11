@@ -1,0 +1,165 @@
+%-------------------------
+% Resume in Latex
+% Author : Jake Gutierrez
+% Based off of: https://github.com/sb2nov/resume
+% License : MIT
+%------------------------
+
+\documentclass[letterpaper,11pt]{article}
+
+\usepackage{latexsym}
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+\usepackage{fontawesome5}
+\input{glyphtounicode}
+
+
+%----------FONT OPTIONS----------
+% sans-serif
+% \usepackage[sfdefault]{FiraSans}
+% \usepackage[sfdefault]{roboto}
+% \usepackage[sfdefault]{noto-sans}
+% \usepackage[default]{sourcesanspro}
+
+% serif
+% \usepackage{CormorantGaramond}
+% \usepackage{charter}
+
+
+\pagestyle{fancy}
+\fancyhf{} % clear all header and footer fields
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Adjust margins
+\addtolength{\oddsidemargin}{-0.5in}
+\addtolength{\evensidemargin}{-0.5in}
+\addtolength{\textwidth}{1in}
+\addtolength{\topmargin}{-.5in}
+\addtolength{\textheight}{1.0in}
+
+\urlstyle{same}
+
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+% Sections formatting
+\titleformat{\section}{
+  \vspace{-4pt}\scshape\raggedright\large
+}{}{0em}{}[\color{black}\titlerule \vspace{-5pt}]
+
+% Ensure that generate pdf is machine readable/ATS parsable
+\pdfgentounicode=1
+
+%-------------------------
+% Custom commands
+\newcommand{\resumeItem}[1]{
+  \item\small{
+    {#1 \vspace{-2pt}}
+  }
+}
+
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-2pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{#1} & #2 \\
+      \textit{\small#3} & \textit{\small #4} \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+\newcommand{\resumeSubSubheading}[2]{
+    \item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \textit{\small#1} & \textit{\small #2} \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+\newcommand{\resumeProjectHeading}[2]{
+    \item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \small#1 & #2 \\
+    \end{tabular*}\vspace{-7pt}
+}
+
+\newcommand{\resumeSubItem}[1]{\resumeItem{#1}\vspace{-4pt}}
+
+\renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-5pt}}
+
+%-------------------------------------------
+%%%%%%  RESUME STARTS HERE  %%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\begin{document}
+\begin{center}
+    {\Huge \scshape Priya Sharma} \\ \vspace{1pt}
+    Pune, Maharashtra \\ \vspace{1pt}
+    \small \raisebox{-0.1\height}\faPhone\ +91-9876543210 ~ \href{mailto:priya.sharma@example.com}{\underline{priya.sharma@example.com}} ~
+    \href{https://linkedin.com/in/priyasharma}{\underline{linkedin.com/in/priyasharma}} ~
+    \href{https://github.com/priyasharma}{\underline{github.com/priyasharma}}
+\end{center}
+
+%-----------EDUCATION-----------
+\section{Education}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {Vellore Institute of Technology}{Vellore, India}
+      {B.Tech in Electronics and Communication Engineering; CGPA: 8.62/10}{2021 -- 2025}
+  \resumeSubHeadingListEnd
+
+%-----------EXPERIENCE-----------
+\section{Internships}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {Infosys Limited}{May 2024 -- Jul 2024}
+      {Java Developer Intern}{Bengaluru, India}
+      \resumeItemListStart
+        \resumeItem{Built \textbf{12 REST APIs} with Spring Boot and MySQL, cutting report generation time by 40\%}
+        \resumeItem{Wrote JUnit tests raising coverage from 55\% to 82\%}
+      \resumeItemListEnd
+  \resumeSubHeadingListEnd
+
+\section{Projects}
+    \resumeSubHeadingListStart
+      \resumeProjectHeading
+          {\href{https://github.com/priyasharma/bookit}{\textbf{BookIt}} $|$ \emph{Java, Spring Boot, React, PostgreSQL}}{Jan 2024}
+          \resumeItemListStart
+            \resumeItem{Designed a seat-booking service handling 500+ concurrent users using optimistic locking}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\href{https://github.com/priyasharma/mood}{\textbf{MoodTrack}} $|$ \emph{Python, Flask, scikit-learn}}{Aug 2023}
+          \resumeItemListStart
+            \resumeItem{Trained a sentiment classifier with 87\% accuracy on 20k journal entries}
+          \resumeItemListEnd
+    \resumeSubHeadingListEnd
+
+\section{Technical Skills}
+ \begin{itemize}[leftmargin=0.15in, label={}]
+    \small{\item{
+     \textbf{Languages:} Java, Python, SQL, JavaScript \\
+     \textbf{Frameworks:} Spring Boot, React, Flask \\
+     \textbf{Tools:} Git, Docker, Postman
+    }}
+ \end{itemize}
+
+\section{Achievements}
+ \resumeSubHeadingListStart
+    \resumeItem{Ranked 312 in \textbf{CodeChef Starters 98} among 25,000+ participants}
+    \resumeItem{Smart India Hackathon 2023 -- National Finalist}
+ \resumeSubHeadingListEnd
+
+\end{document}

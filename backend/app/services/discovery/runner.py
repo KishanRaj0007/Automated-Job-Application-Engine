@@ -492,3 +492,33 @@ def match_user(db: Session, user_id: int, profiles=None, ctxs=None, job_ids: lis
             stats["apply_recommended"] += 1
     db.commit()
     return dict(stats)
+
+
+def ingest_for_user(db: Session, user_id: int, raws: list[RawJob], source_label: str = "email_alerts") -> dict:
+    """Store + analyse + match leads that arrived outside a hunt (job-alert e-mails, manual URL)."""
+    profiles = db.scalars(select(JobProfile).where(JobProfile.user_id == user_id, JobProfile.active.is_(True))).all()
+    base_ctx = build_context(db, user_id)
+    ctxs = [(p, apply_profile_overrides(copy.deepcopy(base_ctx), p.config or {})) for p in profiles]
+    touched, stats = [], defaultdict(int)
+    for raw in raws:
+        if not raw.title:
+            continue
+        if ctxs:
+            tmp = type("T", (), {})()
+            tmp.title, tmp.company_name, tmp.description = raw.title, raw.company, raw.description or ""
+            tmp.job_type = infer_job_type(raw.title, raw.job_type, raw.description)
+            tmp.requirements = {"required_skills": []}
+            if not any(prefilter(c, tmp, p.config or {}) for p, c in ctxs):
+                stats["irrelevant"] += 1
+                continue
+        comp = get_or_create_company(db, raw.company) if raw.company else None
+        job, is_new, changed = upsert(db, raw, comp)
+        stats["new_jobs" if is_new else "seen"] += 1
+        if is_new or changed or not job.requirements:
+            analyse(job, use_ai=False)
+        touched.append(job.id)
+    db.commit()
+    _mark(db, source_label, True, len(raws))
+    if touched and profiles:
+        stats.update(match_user(db, user_id, profiles, ctxs, job_ids=list(dict.fromkeys(touched))))
+    return dict(stats)

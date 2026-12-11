@@ -213,6 +213,10 @@ def build_plan(structure: dict, items: list[ProfileItem], skills: list[Skill], j
         if sec["mode"] == "skills" and not sec.get("sample"):
             tpl_groups = [g["name"] for g in sec["groups"]]
     gmap = {g.lower(): g for g in tpl_groups}
+    if not tpl_groups:  # default template: keep the user's own skill lines
+        for s in skills:
+            if s.group:
+                gmap.setdefault(s.group.lower(), s.group)
     for s in sorted(skills, key=lambda s: s.sort_order):
         if s.include == "never":
             continue
@@ -233,31 +237,35 @@ def build_plan(structure: dict, items: list[ProfileItem], skills: list[Skill], j
     return Plan(sections=plan_secs, skills_groups=skill_groups)
 
 
-_GROUP_SYNONYMS = {
-    "languages": ["languages", "programming languages", "programming", "language"],
-    "frameworks": ["frameworks", "frameworks & libraries", "frameworks and libraries", "technologies", "web technologies", "framework"],
-    "developer tools": ["developer tools", "tools", "tools & platforms", "tools and platforms", "devops", "cloud & devops", "platforms", "tools & technologies"],
-    "libraries": ["libraries", "libraries & frameworks", "data & ml", "ml/ai"],
-    "databases": ["databases", "database", "databases & cloud"],
+# Where a skill of a given taxonomy category goes when the template/user has no
+# explicit line for it: candidate skill-line names, most specific first.
+CATEGORY_TARGETS = {
+    "Programming Languages": ["languages", "programming languages", "programming", "language", "technical skills", "skills"],
+    "Backend": ["frameworks", "frameworks & libraries", "frameworks and libraries", "backend", "technologies", "web technologies", "technical skills", "skills"],
+    "Frontend & Mobile": ["frameworks", "frameworks & libraries", "frontend", "web technologies", "technologies", "technical skills", "skills"],
+    "Databases": ["databases", "database", "databases & cloud", "developer tools", "tools", "tools & platforms", "technologies", "technical skills", "skills"],
+    "Cloud & DevOps": ["developer tools", "tools", "tools & platforms", "devops", "cloud & devops", "cloud", "platforms", "technologies", "technical skills", "skills"],
+    "Build & Testing": ["developer tools", "tools", "tools & platforms", "testing", "technologies", "technical skills", "skills"],
+    "Security": ["developer tools", "tools", "security", "technologies", "technical skills", "skills"],
+    "Data & AI": ["libraries", "data & ml", "ml/ai", "ai/ml", "machine learning", "frameworks & libraries", "frameworks", "technologies", "technical skills", "skills"],
+    "CS Fundamentals": ["coursework", "relevant coursework", "core subjects", "cs fundamentals", "concepts"],
+    "Human Resources": ["hr skills", "skills", "core competencies", "competencies"],
+    "Psychology & Counselling": ["clinical & counselling skills", "counselling skills", "skills", "core competencies"],
+    "Business & General": ["other skills", "tools", "skills", "others", "additional"],
+    "Soft Skills": ["soft skills", "interpersonal skills", "other skills", "others"],
 }
 
 
 def _resolve_group(s: Skill, gmap: dict[str, str]) -> str:
+    """Pick the skill line for a skill: its own line if the template has it,
+    else the closest existing line for its taxonomy category, else the category's default line."""
     if s.group and s.group.lower() in gmap:
         return gmap[s.group.lower()]
-    default = skill_def(s.name).group
-    if s.group and not gmap:
-        return s.group
-    for key, syns in _GROUP_SYNONYMS.items():
-        if default.lower() == key or default.lower() in syns:
-            for syn in syns:
-                if syn in gmap:
-                    return gmap[syn]
-    if default == "Databases" and "languages" in gmap:
-        return gmap.get("developer tools") or gmap["languages"]
-    if gmap:
-        return s.group or default
-    return s.group or default
+    d = skill_def(s.name)
+    for cand in CATEGORY_TARGETS.get(d.category, []):
+        if cand in gmap:
+            return gmap[cand]
+    return s.group or d.group or "Other Skills"
 
 
 # ---------------------------------------------------------------------------
@@ -388,8 +396,12 @@ def _shrink(plan: Plan) -> bool:
     return False
 
 
-def _grow(plan: Plan) -> bool:
-    """Add the most relevant unused content. Returns False if nothing to add."""
+GROW_CAP = {"projects": 4, "experience": 5, "internships": 4, "leadership": 3, "other": 3}
+
+
+def _grow(plan: Plan, allow_irrelevant: bool) -> bool:
+    """Add the most relevant unused content. Returns False if nothing worth adding.
+    Unrelated projects/roles are only used as filler when the page is clearly empty."""
     best = None
     for ps in plan.sections:
         if ps["mode"] != "entries":
@@ -398,18 +410,20 @@ def _grow(plan: Plan) -> bool:
             unused = [b for b in u.bullets if b[1] not in u.chosen]
             if unused and len(u.chosen) < 6:
                 b = max(unused, key=lambda b: b[0])
-                cand = (b[0] + (0.3 if ps["kind"] in ("experience", "internships") else 0), "bullet", u, b[1])
+                cand = (b[0] + (0.3 if ps["kind"] in ("experience", "internships") else 0) + 0.5, "bullet", u, b[1])
                 if best is None or cand[0] > best[0]:
                     best = cand
-        if ps["pool"] and ps["kind"] in ("projects", "experience", "internships", "leadership", "other"):
+        cap = GROW_CAP.get(ps["kind"], 0)
+        if ps["pool"] and len(ps["units"]) < cap:
             u = max(ps["pool"], key=lambda u: u.score)
-            cand = (u.score * 0.6, "unit", ps, u)
-            if best is None or cand[0] > best[0]:
-                best = cand
+            if u.score > 0 or allow_irrelevant:
+                cand = (u.score * 0.6, "unit", ps, u)
+                if best is None or cand[0] > best[0]:
+                    best = cand
     for ps in plan.sections:
-        if ps["mode"] == "list" and ps["pool"]:
+        if ps["mode"] == "list" and ps["pool"] and len(ps["units"]) < 6:
             u = max(ps["pool"], key=lambda u: u.score)
-            cand = (u.score * 0.5, "list", ps, u)
+            cand = (u.score * 0.5 + 0.2, "list", ps, u)
             if best is None or cand[0] > best[0]:
                 best = cand
     if not best:
@@ -462,7 +476,7 @@ def fit_and_compile(structure: dict, profile: dict, plan: Plan, target_pages: in
     # grow while there is room (keeps the page looking full, like a hand-made resume)
     while res.ok and res.pages == target_pages and res.fill < 0.88 and compiles < max_compiles:
         snap = _snapshot(plan)
-        if not _grow(plan):
+        if not _grow(plan, allow_irrelevant=res.fill < 0.7):
             break
         tex2, sel2 = render_plan(structure, profile, plan)
         res2 = compile_tex(tex2)

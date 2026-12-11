@@ -137,16 +137,19 @@ def hn_hiring(queries, locations, cfg) -> list[RawJob]:
     r.raise_for_status()
     out = []
     for c in r.json().get("children", []):
-        text = html_to_text(c.get("text") or "")
+        raw_html = re.sub(r"(?i)<p>|<br\s*/?>", "\n", c.get("text") or "")
+        text = html_to_text(raw_html)
         if not text or len(text) < 80:
             continue
-        first = text.split("\n", 1)[0]
-        parts = [p.strip() for p in re.split(r"\s*\|\s*", first) if p.strip()]
-        if len(parts) < 2:
+        first = text.strip().split("\n", 1)[0]
+        parts = [p.strip() for p in re.split(r"\s*\|\s*", first) if p.strip() and not re.match(r"https?://", p.strip())]
+        if len(parts) < 2 or len(parts[0]) > 80:
             continue
-        company = parts[0][:120]
-        role = next((p for p in parts[1:] if re.search(r"engineer|developer|scientist|designer|manager|intern|analyst|sre|devops|lead|architect", p, re.I)), parts[1])
-        loc = next((p for p in parts[1:] if re.search(r"remote|onsite|on-site|hybrid|[A-Z][a-z]+, [A-Z]{2}|india|london|berlin|bangalore|bengaluru|new york|sf|san francisco", p, re.I)), "")
+        company = re.sub(r"\s*\(.*?\)\s*$", "", parts[0])[:120] or parts[0][:120]
+        role = next((p for p in parts[1:] if re.search(r"engineer|developer|scientist|designer|manager|intern|analyst|\bsre\b|devops|programmer|architect|researcher|\bswe\b", p, re.I)), "")
+        if not role or len(role) > 140:
+            continue  # not a parsable job header
+        loc = next((p for p in parts[1:] if p is not role and re.search(r"remote|onsite|on-site|hybrid|[A-Z][a-z]+, ?[A-Z]{2}\b|india|london|berlin|bangalore|bengaluru|new york|\bsf\b|san francisco|\bnyc\b|europe|\busa?\b|\buk\b|canada|anywhere|worldwide", p, re.I)), "")
         link = re.search(r"https?://\S+", text)
         out.append(RawJob(
             source="hn_hiring", source_job_id=str(c["id"]), title=role[:200], company=company, location=loc[:200],

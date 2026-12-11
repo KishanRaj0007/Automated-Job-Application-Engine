@@ -62,8 +62,11 @@ def vapid_keys() -> tuple[str, str]:
     raw_pub = v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
     pub = base64.urlsafe_b64encode(raw_pub).decode().rstrip("=")
     priv_pem = v.private_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
-    set_setting("vapid_public_key", pub)
-    set_setting("vapid_private_key", priv_pem)
+    from ...db import SessionLocal
+
+    with SessionLocal() as db:
+        set_setting(db, "vapid_public_key", pub)
+        set_setting(db, "vapid_private_key", priv_pem)
     return pub, priv_pem
 
 

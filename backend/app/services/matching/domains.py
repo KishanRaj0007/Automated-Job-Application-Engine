@@ -14,7 +14,7 @@ DOMAINS: dict[str, dict] = {
         "queries": ["Spring Boot Developer", "Java Spring Boot"],
     },
     "Software Development Engineer": {
-        "titles": ["sde", "software development engineer", "software engineer", "software developer", "programmer", "graduate engineer trainee", "associate software engineer", "member of technical staff", "mts", "engineer trainee", "application developer"],
+        "titles": ["sde", "software development engineer", "software engineer", "software developer", "programmer", "graduate engineer trainee", "associate software engineer", "member of technical staff", "mts", "software engineer trainee", "application developer", "software trainee"],
         "skills": ["Data Structures", "Algorithms", "OOP", "Java", "Python", "C++"],
         "queries": ["Software Engineer", "SDE", "Software Developer"],
     },

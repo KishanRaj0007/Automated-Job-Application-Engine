@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from ...db import SessionLocal, utcnow
 from ...models import (
+    ApplicationAttempt,
     AutomationSettings,
     Company,
     CompanyList,
@@ -154,6 +155,7 @@ def upsert(db: Session, raw: RawJob, company: Company | None) -> tuple[Job, bool
     dup = _find_duplicate(db, raw, fp)
     if dup:
         db.add(JobSource(job_id=dup.id, source=raw.source, source_job_id=raw.source_job_id, url=raw.url or raw.apply_url))
+        db.flush()  # session uses autoflush=False: make the new source visible to later lookups in this batch
         dup.last_seen_at = now
         if raw.description and len(raw.description) > len(dup.description or "") + 50:
             dup.description = raw.description
@@ -186,6 +188,7 @@ def upsert(db: Session, raw: RawJob, company: Company | None) -> tuple[Job, bool
     db.add(job)
     db.flush()
     db.add(JobSource(job_id=job.id, source=raw.source, source_job_id=raw.source_job_id, url=raw.url or raw.apply_url))
+    db.flush()
     return job, True, True
 
 
@@ -368,12 +371,19 @@ def run_discovery_for_user(user_id: int, force: bool = False, max_ai: int = 15) 
         new_job_ids: list[int] = []
         touched: list[int] = []
         details_budget = 40
+        seen_keys: set[tuple[str, str]] = set()
         for raw, comp in candidates:
             if not raw.title:
                 continue
+            key = (raw.source, str(raw.source_job_id))
+            if key in seen_keys:  # same posting returned by several queries
+                continue
+            seen_keys.add(key)
             tmp = _Tmp()
             tmp.title, tmp.company_name, tmp.description = raw.title, raw.company, raw.description or ""
             tmp.job_type = infer_job_type(raw.title, raw.job_type, raw.description)
+            tmp.location, tmp.country = raw.location or "", infer_country(raw.location, raw.country)
+            tmp.workplace = infer_workplace(raw.location, raw.title, raw.description, raw.workplace)
             tmp.requirements = {"required_skills": []}
             if not any(prefilter(c, tmp, p.config or {}) for p, c in ctxs):
                 continue  # irrelevant to every active profile of this user: never stored
@@ -474,6 +484,17 @@ def match_user(db: Session, user_id: int, profiles=None, ctxs=None, job_ids: lis
                 best = (r, p)
         uj = existing.get(job.id)
         if best is None:
+            # no longer relevant to any active profile (preferences changed):
+            # drop untouched feed entries, demote ones the user interacted with
+            if uj is not None and uj.status == "discovered":
+                has_attempts = db.scalar(select(ApplicationAttempt.id).where(ApplicationAttempt.user_job_id == uj.id).limit(1))
+                if not uj.starred and uj.resume_version_id is None and not uj.queued_for_apply and not uj.notes and not has_attempts:
+                    db.delete(uj)
+                    stats["removed"] += 1
+                elif uj.recommendation != "skip":
+                    m = dict(uj.match or {})
+                    m["preference_issues"] = list(m.get("preference_issues") or []) + ["No longer matches your active job profiles"]
+                    uj.match, uj.recommendation, uj.rank_score = m, "skip", (uj.rank_score or 0) - 40
             continue
         r, p = best
         if uj is None:
@@ -507,6 +528,8 @@ def ingest_for_user(db: Session, user_id: int, raws: list[RawJob], source_label:
             tmp = type("T", (), {})()
             tmp.title, tmp.company_name, tmp.description = raw.title, raw.company, raw.description or ""
             tmp.job_type = infer_job_type(raw.title, raw.job_type, raw.description)
+            tmp.location, tmp.country = raw.location or "", infer_country(raw.location, raw.country)
+            tmp.workplace = infer_workplace(raw.location, raw.title, raw.description, raw.workplace)
             tmp.requirements = {"required_skills": []}
             if not any(prefilter(c, tmp, p.config or {}) for p, c in ctxs):
                 stats["irrelevant"] += 1

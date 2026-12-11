@@ -61,6 +61,66 @@ def fingerprint(company: str, title: str, location: str) -> str:
 INDIA_RX = re.compile(r"\b(india|bengaluru|bangalore|mumbai|pune|hyderabad|chennai|kolkata|delhi|gurgaon|gurugram|noida|ahmedabad|jaipur|chandigarh|kochi|indore|coimbatore|trivandrum|thiruvananthapuram|lucknow|bhubaneswar|nagpur|mysore|mysuru|vizag|visakhapatnam|surat|vadodara|goa|mohali|navi mumbai|thane)\b", re.I)
 
 
+COUNTRY_CODES = {"US": "United States", "GB": "United Kingdom", "UK": "United Kingdom", "DE": "Germany", "CA": "Canada", "SG": "Singapore", "AE": "United Arab Emirates",
+                 "AU": "Australia", "NL": "Netherlands", "IE": "Ireland", "FR": "France", "ES": "Spain", "IT": "Italy", "PL": "Poland", "PT": "Portugal", "SE": "Sweden",
+                 "CH": "Switzerland", "IL": "Israel", "JP": "Japan", "CN": "China", "HK": "Hong Kong", "VN": "Vietnam", "PH": "Philippines", "MY": "Malaysia", "ID": "Indonesia",
+                 "TH": "Thailand", "KR": "South Korea", "TW": "Taiwan", "BR": "Brazil", "MX": "Mexico", "AR": "Argentina", "NZ": "New Zealand", "ZA": "South Africa",
+                 "NG": "Nigeria", "KE": "Kenya", "EG": "Egypt", "SA": "Saudi Arabia", "QA": "Qatar", "BD": "Bangladesh", "PK": "Pakistan", "LK": "Sri Lanka", "NP": "Nepal",
+                 "AT": "Austria", "BE": "Belgium", "DK": "Denmark", "FI": "Finland", "NO": "Norway", "CZ": "Czechia", "RO": "Romania", "HU": "Hungary", "GR": "Greece",
+                 "TR": "Turkey", "UA": "Ukraine", "CO": "Colombia", "CL": "Chile", "PE": "Peru", "EE": "Estonia", "LT": "Lithuania", "LV": "Latvia", "LU": "Luxembourg"}
+# place word -> country (checked with word boundaries, longest first)
+_PLACES = {
+    "United States": ["united states", "usa", "u.s.", "us", "san francisco", "new york", "nyc", "seattle", "austin", "boston", "chicago", "los angeles", "denver",
+                      "atlanta", "miami", "dallas", "houston", "san jose", "palo alto", "mountain view", "sunnyvale", "menlo park", "bay area", "silicon valley",
+                      "washington dc", "philadelphia", "pittsburgh", "portland", "san diego", "salt lake city", "raleigh", "fort lauderdale", "phoenix", "minneapolis",
+                      "bellevue", "redmond", "santa clara", "san mateo", "irvine", "kirkland", "cupertino", "oakland", "brooklyn", "cambridge, ma", "somerville",
+                      "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "georgia, us", "hawaii", "idaho", "illinois",
+                      "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan", "minnesota", "mississippi", "missouri",
+                      "montana", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "north carolina", "north dakota", "ohio", "oklahoma", "oregon",
+                      "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont", "virginia", "washington", "west virginia",
+                      "wisconsin", "wyoming", "us-remote", "remote-us", "us remote", "remote us"],
+    "Canada": ["canada", "toronto", "vancouver", "montreal", "waterloo", "ottawa", "calgary", "edmonton"],
+    "United Kingdom": ["united kingdom", "uk", "england", "scotland", "london", "manchester", "edinburgh", "cambridge, uk", "bristol", "belfast"],
+    "Germany": ["germany", "berlin", "munich", "hamburg", "frankfurt", "cologne", "stuttgart"],
+    "Ireland": ["ireland", "dublin", "cork"], "Netherlands": ["netherlands", "amsterdam", "rotterdam", "utrecht", "eindhoven"],
+    "France": ["france", "paris", "lyon"], "Spain": ["spain", "madrid", "barcelona"], "Portugal": ["portugal", "lisbon", "porto"],
+    "Poland": ["poland", "warsaw", "krakow", "wroclaw"], "Sweden": ["sweden", "stockholm"], "Switzerland": ["switzerland", "zurich", "geneva"],
+    "Israel": ["israel", "tel aviv"], "Singapore": ["singapore"], "United Arab Emirates": ["uae", "united arab emirates", "dubai", "abu dhabi"],
+    "Australia": ["australia", "sydney", "melbourne", "brisbane", "perth"], "New Zealand": ["new zealand", "auckland", "wellington"],
+    "Japan": ["japan", "tokyo", "osaka"], "China": ["china", "shanghai", "beijing", "shenzhen"], "Hong Kong": ["hong kong"], "Taiwan": ["taiwan", "taipei"],
+    "South Korea": ["korea", "seoul"], "Vietnam": ["vietnam", "viet nam", "ho chi minh", "hanoi"], "Philippines": ["philippines", "manila"],
+    "Malaysia": ["malaysia", "kuala lumpur"], "Indonesia": ["indonesia", "jakarta"], "Thailand": ["thailand", "bangkok", "chonburi", "rayong"],
+    "Brazil": ["brazil", "sao paulo", "são paulo"], "Mexico": ["mexico", "guadalajara"], "Argentina": ["argentina", "buenos aires"], "Colombia": ["colombia", "bogota"],
+    "Saudi Arabia": ["saudi arabia", "riyadh"], "Qatar": ["qatar", "doha"], "Egypt": ["egypt", "cairo"], "South Africa": ["south africa", "cape town", "johannesburg"],
+    "Nigeria": ["nigeria", "lagos"], "Kenya": ["kenya", "nairobi"], "Pakistan": ["pakistan", "karachi", "lahore"], "Bangladesh": ["bangladesh", "dhaka"],
+    "Sri Lanka": ["sri lanka", "colombo"], "Nepal": ["nepal", "kathmandu"], "Austria": ["austria", "vienna"], "Belgium": ["belgium", "brussels"],
+    "Denmark": ["denmark", "copenhagen"], "Finland": ["finland", "helsinki"], "Norway": ["norway", "oslo"], "Czechia": ["czech", "prague"],
+    "Romania": ["romania", "bucharest"], "Hungary": ["hungary", "budapest"], "Greece": ["greece", "athens"], "Turkey": ["turkey", "istanbul"],
+    "Ukraine": ["ukraine", "kyiv"], "Estonia": ["estonia", "tallinn"], "Italy": ["italy", "milan", "rome"], "Armenia": ["armenia", "yerevan"],
+    "Georgia": ["tbilisi"], "Serbia": ["serbia", "belgrade"], "Bulgaria": ["bulgaria", "sofia"], "Croatia": ["croatia", "zagreb"], "Lithuania": ["lithuania", "vilnius"],
+    "Latvia": ["latvia", "riga"], "Chile": ["chile", "santiago"], "Peru": ["peru", "lima"], "Uruguay": ["uruguay", "montevideo"], "Costa Rica": ["costa rica"],
+}
+_US_STATES = {"al", "ak", "az", "ar", "co", "ct", "de", "fl", "ga", "hi", "ia", "id", "il", "ks", "ky", "la", "md", "me", "mi", "mn", "mo", "ms", "mt", "nc", "nd",
+              "ne", "nh", "nj", "nm", "nv", "ny", "oh", "ok", "or", "ri", "sc", "sd", "tn", "tx", "ut", "va", "vt", "wa", "wi", "wv", "ca", "ma", "pa", "dc"}
+_CA_PROVINCES = {"on", "bc", "qc", "ab", "mb", "ns", "nb", "sk", "nl", "pe"}
+_PLACE_RX = [(re.compile(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])"), c) for c, ws in _PLACES.items() for w in ws]
+_PLACE_RX.sort(key=lambda x: -len(x[0].pattern))
+
+
+def country_name(value: str) -> str:
+    """Normalise a user-typed country ('IN', 'usa', 'India') to its display name."""
+    v = (value or "").strip()
+    if not v:
+        return ""
+    up = v.upper()
+    if up in ("IN", "IND", "INDIA", "BHARAT"):
+        return "India"
+    if up in COUNTRY_CODES:
+        return COUNTRY_CODES[up]
+    found = infer_country(v)
+    return found or v.title()
+
+
 def infer_country(location: str, hint: str = "") -> str:
     h = (hint or "").strip()
     if h:
@@ -68,18 +128,87 @@ def infer_country(location: str, hint: str = "") -> str:
         if up in ("IN", "IND", "INDIA"):
             return "India"
         if len(up) == 2:
-            return {"US": "United States", "GB": "United Kingdom", "UK": "United Kingdom", "DE": "Germany", "CA": "Canada", "SG": "Singapore", "AE": "United Arab Emirates", "AU": "Australia", "NL": "Netherlands", "IE": "Ireland", "FR": "France"}.get(up, up)
+            return COUNTRY_CODES.get(up, up)
+        if up in ("USA", "UNITED STATES OF AMERICA"):
+            return "United States"
         return h
     if INDIA_RX.search(location or ""):
         return "India"
     low = (location or "").lower()
-    for k, v in (("united states", "United States"), ("usa", "United States"), (", ca", "United States"), (", ny", "United States"), ("san francisco", "United States"), ("new york", "United States"),
-                 ("seattle", "United States"), ("london", "United Kingdom"), ("united kingdom", "United Kingdom"), ("uk", "United Kingdom"), ("germany", "Germany"), ("berlin", "Germany"),
-                 ("canada", "Canada"), ("toronto", "Canada"), ("singapore", "Singapore"), ("dubai", "United Arab Emirates"), ("ireland", "Ireland"), ("dublin", "Ireland"),
-                 ("netherlands", "Netherlands"), ("amsterdam", "Netherlands"), ("australia", "Australia"), ("sydney", "Australia"), ("japan", "Japan"), ("tokyo", "Japan")):
-        if re.search(r"\b" + re.escape(k.strip(", ")) + r"\b", low) if not k.startswith(",") else low.endswith(k):
-            return v
+    if not low:
+        return ""
+    for rx, c in _PLACE_RX:
+        if rx.search(low):
+            return c
+    # "City, ST" style suffixes
+    m = re.search(r",\s*([a-z]{2})\b(?:\s*\d{5})?\s*(?:\)|$|[,/|;-])", low)
+    if m:
+        code = m.group(1)
+        if code in _CA_PROVINCES and code not in _US_STATES:
+            return "Canada"
+        if code in _US_STATES:
+            return "United States"
     return ""
+
+
+GLOBAL_RX = re.compile(r"\b(anywhere|worldwide|world-wide|global(?:ly)?|international|all locations|any location|remote\s*[-(]?\s*(?:global|world|anywhere))\b", re.I)
+REGION_COUNTRIES = {
+    "apac": {"India", "Singapore", "Australia", "New Zealand", "Japan", "China", "Hong Kong", "Taiwan", "South Korea", "Vietnam", "Philippines", "Malaysia", "Indonesia", "Thailand", "Bangladesh", "Pakistan", "Sri Lanka", "Nepal"},
+    "asia": {"India", "Singapore", "Japan", "China", "Hong Kong", "Taiwan", "South Korea", "Vietnam", "Philippines", "Malaysia", "Indonesia", "Thailand", "Bangladesh", "Pakistan", "Sri Lanka", "Nepal", "United Arab Emirates", "Saudi Arabia", "Qatar", "Israel"},
+    "south asia": {"India", "Bangladesh", "Pakistan", "Sri Lanka", "Nepal"},
+    "emea": {"United Kingdom", "Germany", "Ireland", "Netherlands", "France", "Spain", "Portugal", "Poland", "Sweden", "Switzerland", "Israel", "United Arab Emirates", "Saudi Arabia", "Qatar", "Egypt", "South Africa", "Nigeria", "Kenya", "Austria", "Belgium", "Denmark", "Finland", "Norway", "Czechia", "Romania", "Hungary", "Greece", "Turkey", "Ukraine", "Estonia", "Italy"},
+    "europe": {"United Kingdom", "Germany", "Ireland", "Netherlands", "France", "Spain", "Portugal", "Poland", "Sweden", "Switzerland", "Austria", "Belgium", "Denmark", "Finland", "Norway", "Czechia", "Romania", "Hungary", "Greece", "Ukraine", "Estonia", "Italy"},
+    "latam": {"Brazil", "Mexico", "Argentina", "Colombia", "Chile", "Peru"},
+    "americas": {"United States", "Canada", "Brazil", "Mexico", "Argentina", "Colombia", "Chile", "Peru"},
+    "north america": {"United States", "Canada", "Mexico"},
+    "middle east": {"United Arab Emirates", "Saudi Arabia", "Qatar", "Israel", "Egypt", "Turkey"},
+    "gulf": {"United Arab Emirates", "Saudi Arabia", "Qatar"},
+}
+_REGION_RX = [(re.compile(r"\b" + re.escape(k) + r"\b"), v) for k, v in REGION_COUNTRIES.items()]
+
+
+def location_fit(location: str, country: str, workplace: str, config: dict) -> tuple[str, str]:
+    """Is a posting's location acceptable for a job profile?
+
+    Returns (status, reason): status is "ok", "city" (right country, other city
+    - a soft preference issue), "no" (clearly outside: never auto-applied, not
+    stored), or "unknown"."""
+    countries = {country_name(c) for c in (config.get("countries") or []) if c}
+    cities = [c.lower().strip() for c in (config.get("cities") or []) if c and c.strip()]
+    if not countries and not cities:
+        return "ok", ""
+    loc = (location or "").lower()
+    ctry = country or infer_country(location)
+    remote = workplace == "remote" or bool(re.search(r"\bremote\b|work from home|\bwfh\b", loc))
+    if not countries and cities:
+        countries = {infer_country(c) or "" for c in cities} - {""}
+    in_country = bool(ctry) and ctry in countries
+    if config.get("international"):
+        if cities and not remote and in_country and not any(c in loc for c in cities):
+            return "city", f"{location} is not one of your preferred cities"
+        return "ok", ""
+    if remote:
+        if GLOBAL_RX.search(loc):
+            return "ok", ""
+        for rx, members in _REGION_RX:
+            if rx.search(loc):
+                return ("ok", "") if members & countries else ("no", f"Remote role limited to {rx.pattern.strip(chr(92) + 'b').upper()}")
+        if ctry and not in_country:
+            return "no", f"Remote role limited to {ctry}"
+        if in_country:
+            return "ok", ""
+        return "unknown", ""
+    if not loc and not ctry:
+        return "unknown", ""
+    if ctry and not in_country:
+        return "no", f"Located in {ctry}"
+    if not ctry:
+        if any(c in loc for c in cities):
+            return "ok", ""
+        return "unknown", ""
+    if cities and not any(c in loc for c in cities) and workplace != "remote":
+        return "city", f"{location} is not one of your preferred cities"
+    return "ok", ""
 
 
 def infer_workplace(location: str, title: str, description: str, hint: str = "") -> str:

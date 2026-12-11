@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from ..discovery.normalize import norm_company
+from ..discovery.normalize import location_fit, norm_company
 from ..parsing.fields import DEGREE_LEVEL
 from ..skills.extract import match_skills
 from .context import UserContext, tokens_of
@@ -81,35 +81,95 @@ def freshness(posted_at: datetime | None, first_seen: datetime | None) -> float:
     return 0.05
 
 
+GENERIC_TITLE_WORDS = {
+    "engineer", "engineering", "engineers", "developer", "developers", "development", "intern", "internship", "trainee", "associate", "junior", "jr",
+    "graduate", "executive", "specialist", "analyst", "member", "technical", "staff", "of", "the", "and", "for", "i", "ii", "iii", "apprentice",
+    "fresher", "entry", "level", "lead", "senior", "sr", "manager", "officer", "assistant", "consultant", "remote", "hybrid", "full", "time",
+    "part", "contract", "role", "position", "opening", "job", "new", "grad", "team", "systems", "system", "application", "applications",
+}
+TECH_DOMAINS = {"Java Backend", "Spring Boot", "Software Development Engineer", "Full-stack Development", "Frontend Development", "Data Science & ML",
+                "DevOps & Cloud", "QA & Testing", "Mobile Development"}
+# titles that share words with software roles but are a different discipline
+NON_SOFTWARE_RX = re.compile(
+    r"\b(hardware|mechanical|civil|electrical|chemical|geotechnical|structural|thermal|vlsi|asic|fpga|chip|silicon|analog|rf|signal integrity|pcb|"
+    r"manufacturing|production|maintenance|hvac|plumbing|construction|site engineer|field engineer|service engineer|inspection|procurement|mining|"
+    r"sales|gtm|go-to-market|marketing|account executive|business development|teacher|faculty|professor|tutor|nurse|pharma|mechatronics|"
+    r"data center|datacenter|facilities|power systems|substation|automobile|biomedical|petroleum|metallurg|instrumentation)\b", re.I)
+SENIOR_RX = re.compile(
+    r"\b(senior|sr\.?|(?<!technical )staff|principal|lmts|smts|pmts|architect|director|head of|vice president|vp|distinguished|fellow|"
+    r"team lead|tech lead|technical lead|lead (?:engineer|developer|software|data|backend|frontend)|engineering manager|mgr|"
+    r"(?:engineer|developer|sde|swe)[\s-]*\(?(?:iii|iv|v|3|4|5|l[4-9])\)?|level[\s-]*[3-9]|l[5-9])\b", re.I)
+_RX_CACHE: dict[str, re.Pattern] = {}
+
+
+def has_term(term: str, text: str) -> bool:
+    """Whole-word(ish) containment: 'mts' must not match 'investments'."""
+    term = term.strip().lower()
+    if not term:
+        return False
+    rx = _RX_CACHE.get(term)
+    if rx is None:
+        rx = _RX_CACHE[term] = re.compile(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])")
+    return bool(rx.search(text))
+
+
+def excluded_by(keyword: str, title: str) -> bool:
+    k = keyword.strip().lower()
+    if k == "staff" and "technical staff" in title:
+        return False  # "Member of Technical Staff" is an entry-level title
+    return has_term(k, title)
+
+
+def is_senior_title(title: str) -> bool:
+    return bool(SENIOR_RX.search(title or ""))
+
+
+def wants_junior(config: dict) -> bool:
+    exp = config.get("experience") or {}
+    mx = exp.get("max")
+    if exp.get("preset") in ("fresher", "0-1", "1-2"):
+        return True
+    try:
+        return mx is not None and float(mx) <= 2
+    except (TypeError, ValueError):
+        return False
+
+
 def _role_alignment(title: str, desc: str, config: dict) -> tuple[float, str]:
     t = f" {title.lower()} "
     domains = config.get("domains") or []
     custom_titles = [x.lower() for x in (config.get("titles") or [])]
     keywords = [x.lower() for x in (config.get("keywords") or [])]
+    if not domains and not custom_titles and not keywords:
+        return 0.6, ""
+    for kw in custom_titles + keywords:
+        if kw and has_term(kw, t):
+            return 1.0, f"Title contains '{kw}'"
     best, why = 0.1, ""
+    toks = set(re.findall(r"[a-z+#]+", t))
+    other_discipline = bool(NON_SOFTWARE_RX.search(title or ""))
     for d in domains:
         dd = domain_def(d)
         for kw in dd["titles"]:
-            if kw in t:
+            if has_term(kw, t):
                 return 1.0, f"Title matches your '{d}' domain"
-        toks = set(re.findall(r"[a-z]+", t))
+        if other_discipline and (d in TECH_DOMAINS):
+            continue
         for kw in dd["titles"]:
-            kt = set(re.findall(r"[a-z]+", kw))
-            if kt and len(kt & toks) / len(kt) >= 0.5 and best < 0.6:
+            kt = set(re.findall(r"[a-z+#]+", kw))
+            distinctive = (kt & toks) - GENERIC_TITLE_WORDS
+            if kt and distinctive and len(kt & toks) / len(kt) >= 0.5 and best < 0.6:
                 best, why = 0.6, f"Title is close to your '{d}' domain"
-    for kw in custom_titles + keywords:
-        if kw and kw in t:
-            return 1.0, f"Title contains '{kw}'"
+    if best >= 0.6 or other_discipline:
+        return best, why
     d = desc.lower()[:4000]
     for dname in domains:
         for kw in domain_def(dname)["titles"][:6]:
-            if kw.strip() and kw in d and best < 0.4:
+            if len(kw.strip()) > 3 and has_term(kw, d) and best < 0.4:
                 best, why = 0.4, f"Description mentions '{kw.strip()}'"
     for kw in keywords:
-        if kw and kw in d and best < 0.45:
+        if kw and has_term(kw, d) and best < 0.45:
             best, why = 0.45, f"Description mentions '{kw}'"
-    if not domains and not custom_titles and not keywords:
-        return 0.6, ""
     return best, why
 
 
@@ -272,22 +332,17 @@ def score_job(ctx: UserContext, job, config: dict) -> MatchResult:
         s_pref_parts.append(1.0 if ok else 0.2)
         if not ok:
             res.preference_issues.append(f"{job.workplace.title()} role (you prefer {', '.join(wp)})")
-    countries = [c.lower() for c in (config.get("countries") or [])]
-    cities = [c.lower() for c in (config.get("cities") or [])]
-    loc = (job.location or "").lower()
-    if countries or cities:
-        loc_ok = job.workplace == "remote" and (config.get("international") or not job.country or job.country.lower() in countries or "india" in countries)
-        if job.country and job.country.lower() in countries:
-            loc_ok = True if not cities or job.workplace == "remote" or any(c in loc for c in cities) else loc_ok
-        if cities and any(c in loc for c in cities):
-            loc_ok = True
-        if not job.country and not loc:
-            loc_ok = True
-        if config.get("international") and job.country and job.country.lower() not in countries:
-            loc_ok = True
-        s_pref_parts.append(1.0 if loc_ok else 0.0)
-        if not loc_ok:
-            res.preference_issues.append(f"Location '{job.location or job.country}' outside your preferences")
+    loc_status, loc_why = location_fit(job.location or "", job.country or "", job.workplace or "unknown", config)
+    if loc_status == "no":
+        s_pref_parts.append(0.0)
+        res.preference_issues.append(loc_why or f"Location '{job.location or job.country}' outside your preferences")
+    elif loc_status == "city":
+        s_pref_parts.append(0.5)
+        res.preference_issues.append(loc_why)
+    elif loc_status == "ok":
+        s_pref_parts.append(1.0)
+    else:
+        res.concerns.append("Location not stated clearly – check before applying")
     comp = config.get("compensation") or {}
     if comp.get("mode") == "paid" and job.salary_max == 0:
         s_pref_parts.append(0.0)
@@ -308,9 +363,12 @@ def score_job(ctx: UserContext, job, config: dict) -> MatchResult:
             res.rejection_reasons.append("Does not sponsor visas")
     excl = [k.lower() for k in (config.get("exclude_keywords") or []) if k]
     for k in excl:
-        if k in title.lower():
+        if excluded_by(k, title.lower()):
             res.preference_issues.append(f"Title contains excluded keyword '{k}'")
             s_pref_parts.append(0.0)
+    if wants_junior(config) and is_senior_title(title) and not any(excluded_by(k, title.lower()) for k in excl):
+        res.preference_issues.append("Senior-level title (you are looking for entry-level roles)")
+        s_pref_parts.append(0.0)
     s_pref = sum(s_pref_parts) / len(s_pref_parts) if s_pref_parts else 0.8
 
     score = 40 * s_skill + 25 * s_role + 15 * s_sim + 10 * s_exp + 10 * s_pref
@@ -328,6 +386,8 @@ def score_job(ctx: UserContext, job, config: dict) -> MatchResult:
         res.strengths.insert(0, f"Matches {len(m_r)}/{len(R)} required skills" + (f" (+{len(p_r)} related)" if p_r else ""))
     if role_why:
         res.strengths.append(role_why)
+    if s_role < 0.4:
+        res.preference_issues.append("Role is outside your chosen domains")
 
     # relevant projects / experience
     job_sk = set(R + P)
@@ -382,19 +442,25 @@ def score_job(ctx: UserContext, job, config: dict) -> MatchResult:
 
 
 def prefilter(ctx: UserContext, job, config: dict) -> bool:
-    """Cheap relevance gate before full scoring/AI analysis."""
+    """Cheap relevance gate before full scoring/AI analysis. Postings that fail
+    it for every active job profile are never stored."""
     cnorm = norm_company(job.company_name)
     if cnorm in ctx.blacklist:
         return False
     title = (job.title or "").lower()
     for k in config.get("exclude_keywords") or []:
-        if k and k.lower() in title:
+        if k and excluded_by(k, title):
             return False
+    if wants_junior(config) and is_senior_title(title):
+        return False
     jtypes = config.get("job_types") or []
     if jtypes:
         jt = job.job_type or "full_time"
         if jt not in jtypes and not (jt == "trainee" and "full_time" in jtypes) and not (jt == "full_time" and "trainee" in jtypes and "intern" not in title):
             return False
+    loc_status, _ = location_fit(getattr(job, "location", "") or "", getattr(job, "country", "") or "", getattr(job, "workplace", "") or "unknown", config)
+    if loc_status == "no":
+        return False
     s_role, _ = _role_alignment(job.title or "", job.description or "", config)
     if s_role >= 0.6:
         return True

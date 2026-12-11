@@ -444,6 +444,7 @@ class CompanyListIn(BaseModel):
     list_type: str = "neutral"
     watch: bool = False
     notes: str = ""
+    company_type: str | None = None
 
 
 @router.put("/companies/{cid}/list")
@@ -456,6 +457,8 @@ def set_list(cid: int, body: CompanyListIn, user: User = Depends(get_current_use
         cl = CompanyList(user_id=user.id, company_id=cid)
         db.add(cl)
     cl.list_type, cl.watch, cl.notes = body.list_type, body.watch, body.notes
+    if body.company_type is not None and body.company_type in ("", "startup", "mnc", "product", "service"):
+        c.company_type = body.company_type
     db.commit()
     enqueue(db, "rematch", {}, user_id=user.id, priority=4, dedupe_key=f"rematch:{user.id}")
     db.commit()
@@ -498,13 +501,16 @@ def skill_gaps(days: int = 30, user: User = Depends(get_current_user), db: Sessi
 
     rows = db.scalars(select(UserJob).where(UserJob.user_id == user.id, UserJob.matched_at >= utcnow() - timedelta(days=days), UserJob.eligibility != "ineligible")).all()
     miss, part, have = Counter(), Counter(), Counter()
-    weight = Counter()
+    weight, gain = Counter(), Counter()
     for uj in rows:
         m = uj.match or {}
         w = 1.0 + (uj.score or 0) / 100
+        n_sk = len(m.get("matched_skills") or []) + len(m.get("missing_skills") or []) + len(m.get("partial_skills") or [])
         for s in m.get("missing_skills") or []:
             miss[s] += 1
             weight[s] += w
+            # skills carry 40 of 100 points, shared across the job's listed skills
+            gain[s] += 40 / max(1, n_sk)
         for p in m.get("partial_skills") or []:
             part[p[0] if isinstance(p, list) else p] += 1
         for s in m.get("matched_skills") or []:
@@ -516,7 +522,8 @@ def skill_gaps(days: int = 30, user: User = Depends(get_current_user), db: Sessi
         d = skill_def(s)
         gaps.append({"skill": s, "category": d.category, "jobs": miss[s], "share": round(miss[s] / total * 100, 1), "partial_jobs": part.get(s, 0),
                      "suggestion": LEARN_HINTS.get(s, f"Build a small project using {s} and add it to your career bank once done."),
-                     "impact": round(weight[s] / total * 40 / max(1, len((rows[0].match or {}).get('missing_skills') or [1])), 1) if rows else 0})
+                     # average match-score points gained on the jobs that ask for it
+                     "impact": round(gain[s] / max(1, miss[s]), 1)})
     return {"jobs_analysed": len(rows), "gaps": gaps, "strengths": [{"skill": s, "jobs": n} for s, n in have.most_common(15)]}
 
 

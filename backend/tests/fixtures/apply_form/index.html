@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Apply – Backend Engineer (fixture)</title></head>
+<body>
+<h1>Backend Engineer</h1>
+<p>Local test fixture modelled on a typical ATS application form. It never leaves this machine.</p>
+<form id="application" action="thanks.html" method="get" enctype="multipart/form-data">
+  <div><label for="first_name">First Name *</label><input id="first_name" name="first_name" required></div>
+  <div><label for="last_name">Last Name *</label><input id="last_name" name="last_name" required></div>
+  <div><label for="email">Email *</label><input id="email" name="email" type="email" required></div>
+  <div><label for="phone">Phone *</label><input id="phone" name="phone" type="tel" required></div>
+  <div><label for="resume">Resume/CV *</label><input id="resume" name="resume" type="file" required></div>
+  <div><label for="linkedin">LinkedIn Profile</label><input id="linkedin" name="linkedin"></div>
+  <div><label for="auth">Are you legally authorized to work in India? *</label>
+    <select id="auth" name="auth" required><option value="">Select...</option><option>Yes</option><option>No</option></select></div>
+  <div><label for="grad">Graduation year *</label><input id="grad" name="grad" required></div>
+  <fieldset><legend>Will you now or in the future require visa sponsorship? *</legend>
+    <label><input type="radio" name="visa" value="yes" required> Yes</label>
+    <label><input type="radio" name="visa" value="no"> No</label></fieldset>
+  <div><label for="favourite">What is your favourite open-source project and why? *</label><textarea id="favourite" name="favourite" required></textarea></div>
+  <div><label><input type="checkbox" id="consent" name="consent" required> I consent to the processing of my personal data in accordance with the privacy policy *</label></div>
+  <button type="submit">Submit Application</button>
+</form>
+<script>
+  document.getElementById('application').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var data = {};
+    new FormData(this).forEach(function (v, k) { data[k] = (v && v.name !== undefined) ? ('file:' + v.name + ':' + v.size) : v; });
+    fetch('/__record', { method: 'POST', body: JSON.stringify(data) }).finally(function () { location.href = 'thanks.html'; });
+  });
+</script>
+</body>
+</html>

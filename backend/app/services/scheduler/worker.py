@@ -341,8 +341,10 @@ def tick() -> dict:
                     Q.enqueue(db, "email_sync", {}, user_id=u.id, priority=4, dedupe_key=f"email:{u.id}", max_attempts=1)
                     a.last_email_sync_at = now
                     out["email"] += 1
-            if a.apply_enabled and now.minute < 5:  # hourly top-up of the application queue (within limits)
+            last_q = _state.setdefault("auto_queue", {}).get(u.id)
+            if a.apply_enabled and (last_q is None or now - last_q >= timedelta(minutes=55)):  # hourly top-up of the application queue (within limits)
                 queue_auto_applications(db, u.id)
+                _state["auto_queue"][u.id] = now
         db.commit()
         send_due_reminders(db)
         last_m = db.scalar(select(func.max(Task.created_at)).where(Task.type == "maintenance"))
@@ -370,12 +372,34 @@ def _lane(name: str, types: list[str] | None, exclude: list[str] | None, stop: t
             stop.wait(10)
 
 
+HEARTBEAT_KEY = "_worker_heartbeat"
+
+
+def _heartbeat() -> None:
+    """Record that a worker is alive, so a web process without its own worker
+    (worker running as a separate process or machine) can still report it."""
+    from ...models import SystemSetting
+
+    with SessionLocal() as db:
+        row = db.get(SystemSetting, HEARTBEAT_KEY)
+        val = {"at": utcnow().isoformat() + "Z", "worker_id": settings.resolved_worker_id, "lanes": {k: (v or {}).get("busy") for k, v in _state["lanes"].items()}}
+        if row is None:
+            db.add(SystemSetting(key=HEARTBEAT_KEY, value=val, is_secret=False))
+        else:
+            row.value = val
+        db.commit()
+
+
 def _ticker(stop: threading.Event) -> None:
     while not stop.is_set():
         try:
             tick()
         except Exception:  # noqa: BLE001
             log.exception("tick failed")
+        try:
+            _heartbeat()
+        except Exception:  # noqa: BLE001
+            log.exception("heartbeat failed")
         stop.wait(60)
 
 
@@ -401,5 +425,21 @@ def stop_background() -> None:
 
 
 def worker_state() -> dict:
-    return {"running": _state["running"], "last_tick": _state["last_tick"].isoformat() if _state["last_tick"] else None,
-            "lanes": _state["lanes"], "started_at": _state["started_at"].isoformat() if _state["started_at"] else None, "worker_id": settings.resolved_worker_id}
+    out = {"running": _state["running"], "in_process": _state["running"], "last_tick": _state["last_tick"].isoformat() + "Z" if _state["last_tick"] else None,
+           "lanes": _state["lanes"], "started_at": _state["started_at"].isoformat() + "Z" if _state["started_at"] else None, "worker_id": settings.resolved_worker_id}
+    if not _state["running"]:
+        # a worker in another process/machine reports through its heartbeat
+        try:
+            from ...models import SystemSetting
+
+            with SessionLocal() as db:
+                row = db.get(SystemSetting, HEARTBEAT_KEY)
+            hb = (row.value if row else None) or {}
+            at = datetime.fromisoformat(hb["at"].rstrip("Z")) if hb.get("at") else None
+            if at and utcnow() - at < timedelta(minutes=3):
+                out.update({"running": True, "last_tick": hb["at"], "worker_id": hb.get("worker_id"), "lanes": {k: {"busy": v} for k, v in (hb.get("lanes") or {}).items()}})
+            elif at:
+                out["last_heartbeat"] = hb["at"]
+        except Exception:  # noqa: BLE001
+            log.exception("reading worker heartbeat failed")
+    return out

@@ -47,6 +47,7 @@ class UserContext:
     blacklist: set[str] = field(default_factory=set)
     needs_sponsorship: bool | None = None
     location: str = ""
+    company_types: dict[str, str] = field(default_factory=dict)
 
 
 def tokens_of(text: str) -> set[str]:
@@ -137,6 +138,7 @@ def build_context(db: Session, user_id: int) -> UserContext:
             ctx.whitelist.add(comp.norm_name)
         elif cl.list_type == "blacklist":
             ctx.blacklist.add(comp.norm_name)
+    ctx.company_types = {n: t for n, t in db.execute(select(Company.norm_name, Company.company_type).where(Company.company_type != "")).all()}
     return ctx
 
 

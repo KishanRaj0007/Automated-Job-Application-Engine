@@ -49,7 +49,7 @@ class ChangePasswordIn(BaseModel):
 
 def user_out(u: User) -> dict:
     return {"id": u.id, "email": u.email, "name": u.name, "is_admin": u.is_admin, "timezone": u.timezone, "onboarding": u.onboarding or {},
-            "created_at": u.created_at.isoformat()}
+            "created_at": u.created_at.isoformat() + "Z"}
 
 
 def _client_ip(request: Request) -> str:
@@ -203,7 +203,7 @@ def change_password(body: ChangePasswordIn, request: Request, user: User = Depen
 def sessions(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     cur = getattr(request.state, "session_id", None)
     rows = db.scalars(select(AuthSession).where(AuthSession.user_id == user.id, AuthSession.revoked.is_(False), AuthSession.expires_at > utcnow()).order_by(AuthSession.last_seen_at.desc())).all()
-    return [{"id": s.id, "user_agent": s.user_agent, "ip": s.ip, "created_at": s.created_at.isoformat(), "last_seen_at": s.last_seen_at.isoformat(), "current": s.id == cur} for s in rows]
+    return [{"id": s.id, "user_agent": s.user_agent, "ip": s.ip, "created_at": s.created_at.isoformat() + "Z", "last_seen_at": s.last_seen_at.isoformat() + "Z", "current": s.id == cur} for s in rows]
 
 
 @router.delete("/sessions/{sid}")

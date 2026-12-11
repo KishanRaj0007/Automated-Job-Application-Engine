@@ -358,6 +358,15 @@ def score_job(ctx: UserContext, job, config: dict) -> MatchResult:
             s_pref_parts.append(1.0 if ok else 0.2)
             if not ok:
                 res.preference_issues.append(f"Pay below your minimum ({job.salary_text or int(job.salary_max)})")
+    ctypes = [t.lower() for t in (config.get("company_types") or [])]
+    ctype = ctx.company_types.get(cnorm, "")
+    if ctypes and ctype:
+        if ctype in ctypes:
+            s_pref_parts.append(1.0)
+            res.strengths.append(f"{'MNC' if ctype == 'mnc' else ctype.title()} company, as you prefer")
+        else:
+            s_pref_parts.append(0.5)
+            res.concerns.append(f"{'An MNC' if ctype == 'mnc' else 'A ' + ctype} company (you prefer {', '.join(ctypes)})")
     if config.get("visa_sponsorship") and job.country and job.country != "India":
         if re.search(r"(no|not|unable to|cannot|can't) (provide |offer )?(visa )?sponsor", desc, re.I):
             res.rejection_reasons.append("Does not sponsor visas")
@@ -425,9 +434,14 @@ def score_job(ctx: UserContext, job, config: dict) -> MatchResult:
 
     res.freshness = freshness(job.posted_at, job.first_seen_at)
     urgency = 0.0
+    window = config.get("deadline_within_days")
     if job.deadline:
         days = (job.deadline - _now()).total_seconds() / 86400
-        if 0 <= days <= 3:
+        if window and 0 <= days <= float(window):
+            # user asked to prioritise jobs closing within N days
+            urgency = max(0.4, 1.0 - days / max(float(window), 1.0))
+            res.strengths.append(f"Closes in {max(0, round(days))} day(s) – prioritised")
+        elif 0 <= days <= 3:
             urgency = 1.0
         elif days <= 7:
             urgency = 0.6

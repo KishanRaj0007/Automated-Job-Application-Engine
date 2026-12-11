@@ -12,7 +12,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from rapidfuzz import fuzz
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ...db import SessionLocal, utcnow
@@ -147,6 +147,16 @@ def upsert(db: Session, raw: RawJob, company: Company | None) -> tuple[Job, bool
                 changed = True
             if raw.updated_at and (not job.source_updated_at or raw.updated_at > job.source_updated_at):
                 job.source_updated_at = raw.updated_at
+                changed = True
+            # The employer edited the title (or a parser fix produced a cleaner one). Only follow it when this
+            # source is the job's sole source, so a listing merged across boards never flips between wordings.
+            title = (raw.title or "").strip()[:300]
+            if title and title != job.title and db.scalar(select(func.count()).select_from(JobSource).where(JobSource.job_id == job.id)) == 1:
+                job.title = title
+                if raw.company:
+                    job.company_name = raw.company.strip()[:200]
+                job.fingerprint = fingerprint(job.company_name, job.title, job.location)
+                job.source_updated_at = now
                 changed = True
             if not job.is_active:
                 job.is_active, job.closed_at = True, None

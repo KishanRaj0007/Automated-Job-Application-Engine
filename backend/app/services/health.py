@@ -82,7 +82,7 @@ def health_report(db: Session, user_id: int | None = None) -> dict:
     failed_tasks = db.scalar(select(func.count()).select_from(Task).where(Task.status == "failed", Task.finished_at >= since)) or 0
     return {
         "broken_sources": broken_sources, "broken_company_boards": broken_companies,
-        "failed_applications": [{"id": a.id, "user_job_id": a.user_job_id, "status": a.status, "error": a.error[:300], "adapter": a.adapter, "at": a.created_at.isoformat()} for a in failed],
+        "failed_applications": [{"id": a.id, "user_job_id": a.user_job_id, "status": a.status, "error": a.error[:300], "adapter": a.adapter, "at": a.created_at.isoformat() + "Z"} for a in failed],
         "failed_resumes": [{"id": r.id, "label": r.label, "error": r.error[:300]} for r in bad_resumes],
         "expired_links": [{"id": j.id, "title": j.title, "company": j.company_name} for j in expired],
         "integration_errors": [{"provider": i.provider, "error": i.last_error[:300]} for i in db.scalars(iq).all()],
@@ -125,7 +125,7 @@ def advisor(db: Session, user_id: int | None = None) -> dict:
                      "detail": "Lower 'job retention days' (Admin → Settings) or set STORAGE=local for resume PDFs.", "action": "Admin → Settings → job_retention_days"})
     w = worker_state()
     if not w["running"]:
-        recs.append({"level": "warning", "title": "Background worker not running in this process",
+        recs.append({"level": "warning", "title": "No background worker is running",
                      "detail": "Hunts, e-mail sync and applications only run when a worker is alive. Start one with `python -m app.worker` or set RUN_WORKER=true. On free hosts that sleep, point a free cron pinger at /api/system/tick.", "action": ""})
     if not latex_available():
         recs.append({"level": "critical", "title": "LaTeX (pdflatex) not installed", "detail": "Resume generation needs TeX Live. Use the provided Docker image.", "action": ""})

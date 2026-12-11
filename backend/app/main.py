@@ -56,6 +56,9 @@ async def security_headers(request: Request, call_next):
         resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     if request.url.path.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
+    elif request.url.path.startswith("/assets/") and resp.status_code == 200:
+        # Vite file names carry a content hash, so they never change: cache for a year.
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return resp
 
 

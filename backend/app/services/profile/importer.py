@@ -20,7 +20,7 @@ from ..llm.client import LLMUnavailable, chat_json
 from ..llm.client import is_available as llm_available
 from ..parsing.extract import extract_any
 from ..parsing.resume_parser import parse_certificate, parse_generic, parse_resume, parse_transcript
-from ..resume.template import parse_template, template_items, template_skills
+from ..resume.template import normalize_newlines, parse_template, template_items, template_skills
 from ..skills.extract import canonical, skill_def
 from ..storage import read_file
 
@@ -209,6 +209,7 @@ def ai_structure_resume(text: str) -> dict | None:
 # Document processing
 # ---------------------------------------------------------------------------
 def import_latex(db: Session, user_id: int, tex: str, name: str, doc_id: int | None, make_default: bool = True) -> dict:
+    tex = normalize_newlines(tex)
     st = parse_template(tex)
     tpl = ResumeTemplate(user_id=user_id, name=name[:200] or "My template", tex_source=tex, structure=st, source_doc_id=doc_id)
     if make_default:

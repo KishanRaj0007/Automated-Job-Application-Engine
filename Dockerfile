@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY backend/scripts/install_tex_extras.sh /tmp/install_tex_extras.sh
 # Icon fonts (fontawesome5) and a few fonts templates often use, without the 1.7 GB fonts-extra package.
-RUN apt-get update && bash /tmp/install_tex_extras.sh && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+RUN apt-get update && sed -i 's/\r$//' /tmp/install_tex_extras.sh && bash /tmp/install_tex_extras.sh && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
 COPY backend/requirements.txt .
 RUN pip install -r requirements.txt \

@@ -1,0 +1,10 @@
+# Check text files out with LF line endings on every OS. The Docker image runs
+# Linux, and a shell script checked out with Windows (CRLF) endings fails there.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary

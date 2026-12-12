@@ -138,6 +138,11 @@ docker compose up -d --build
 
 Open <http://localhost:8000>. Hunts run while the PC is on, and missed schedules catch up when it starts.
 
+**About the build:**
+- The first build takes 10–30 minutes (LaTeX and Chromium are large). Later starts take seconds.
+- If you stop it with Ctrl+C, run the same command again: finished steps are reused.
+- On Windows, a copy downloaded before December 2026 can fail at the LaTeX step with `set: pipefail` and `invalid option name`. That's Windows line endings in a setup script. Pull the latest code and build again; the image now converts them itself.
+
 **Phone access:**
 - **Temporary address:** run a free Cloudflare quick tunnel. It prints a random address that changes each time.
   ```bash

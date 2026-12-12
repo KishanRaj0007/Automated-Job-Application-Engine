@@ -741,8 +741,14 @@ def _parse_section_body(title: str, kind: str, body: str, macros: dict[str, int]
     return sec
 
 
+def normalize_newlines(tex: str) -> str:
+    """Files saved on Windows use CRLF; keep LaTeX text free of stray "\r"."""
+    return tex.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def parse_template(tex: str) -> dict:
     """Parse a LaTeX resume into a template structure (see module doc)."""
+    tex = normalize_newlines(tex)
     if "\\begin{document}" not in tex:
         raise ValueError("Not a complete LaTeX document (missing \\begin{document}).")
     b = tex.index("\\begin{document}") + len("\\begin{document}")
@@ -830,7 +836,7 @@ JAKE_EXTRA_SECTIONS = {
 
 
 def jakes_source() -> str:
-    return (TEMPLATE_DIR / "jakes_resume.tex").read_text()
+    return normalize_newlines((TEMPLATE_DIR / "jakes_resume.tex").read_text())
 
 
 def default_structure() -> dict:

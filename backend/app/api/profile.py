@@ -16,7 +16,7 @@ from ..models import AnswerBank, Document, Profile, ProfileItem, ResumeTemplate,
 from ..services.activity import log_activity
 from ..services.apply.answers import norm_q
 from ..services.profile.importer import get_profile, import_latex
-from ..services.resume.template import SECTION_ACCEPTS, jakes_source, parse_template
+from ..services.resume.template import SECTION_ACCEPTS, jakes_source, normalize_newlines, parse_template
 from ..services.scheduler.queue import enqueue
 from ..services.skills.extract import canonical, skill_def
 from ..services.storage import delete_file, read_file, save_file
@@ -332,7 +332,7 @@ def add_template(body: TemplateIn, user: User = Depends(get_current_user), db: S
         raise HTTPException(400, str(e))
     for t in db.scalars(select(ResumeTemplate).where(ResumeTemplate.user_id == user.id)).all():
         t.is_default = False
-    t = ResumeTemplate(user_id=user.id, name=body.name, tex_source=body.tex, structure=st, is_default=True)
+    t = ResumeTemplate(user_id=user.id, name=body.name, tex_source=normalize_newlines(body.tex), structure=st, is_default=True)
     db.add(t)
     db.commit()
     return {"template": tpl_out(t)}
